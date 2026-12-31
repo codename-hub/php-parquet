@@ -3,10 +3,13 @@ declare(strict_types=1);
 namespace codename\parquet\tests;
 
 use DateTimeImmutable;
+use DateTimeZone;
 
 use codename\parquet\ParquetOptions;
 
 use codename\parquet\data\DataField;
+use codename\parquet\data\DateTimeDataField;
+use codename\parquet\data\DateTimeFormat;
 use codename\parquet\data\DataColumn;
 
 final class StatisticsTest extends TestBase
@@ -169,6 +172,56 @@ final class StatisticsTest extends TestBase
       $this->assertEquals($test->Max, $rc->statistics->maxValue, "{$name} maxValue");
     }
 
+  }
+
+  public function testPreEpochDateAndFloatStatistics(): void
+  {
+    $options = new ParquetOptions();
+    $options->CalculateStatistics = true;
+    $utc = new DateTimeZone('UTC');
+
+    $dateField = DateTimeDataField::create('dt', DateTimeFormat::Date, false);
+    $dateValues = [
+      new DateTimeImmutable('1969-12-25', $utc),
+      new DateTimeImmutable('1970-01-01', $utc),
+      new DateTimeImmutable('1970-01-20', $utc),
+    ];
+    $rc = $this->WriteReadSingleColumn($dateField, new DataColumn($dateField, $dateValues), $options);
+    $this->assertEquals($dateValues, $rc->getData(), 'pre-1970 date values');
+    $this->assertEquals(new DateTimeImmutable('1969-12-25', $utc), $rc->statistics->minValue, 'pre-1970 date minValue');
+    $this->assertEquals(new DateTimeImmutable('1970-01-20', $utc), $rc->statistics->maxValue, 'pre-1970 date maxValue');
+
+    $tsField = DateTimeDataField::create('ts', DateTimeFormat::DateAndTime, false);
+    $tsValues = [
+      new DateTimeImmutable('1969-12-31 23:59:59.125', $utc),
+      new DateTimeImmutable('1970-01-01 00:00:00.125', $utc),
+      new DateTimeImmutable('1970-01-20 06:00:00.000', $utc),
+    ];
+    $rc = $this->WriteReadSingleColumn($tsField, new DataColumn($tsField, $tsValues), $options);
+    $this->assertEquals($tsValues, $rc->getData(), 'pre-1970 timestamp values with ms');
+    $this->assertEquals(new DateTimeImmutable('1969-12-31 23:59:59.125', $utc), $rc->statistics->minValue, 'pre-1970 timestamp minValue');
+    $this->assertEquals(new DateTimeImmutable('1970-01-20 06:00:00.000', $utc), $rc->statistics->maxValue, 'pre-1970 timestamp maxValue');
+
+    foreach (['double' => 'e', 'float' => 'g'] as $type => $fmt) {
+      $field = DataField::createFromType('x', $type);
+      $rc = $this->WriteReadSingleColumn($field, new DataColumn($field, [1.0, NAN, 100.0]), $options);
+      $this->assertEquals(1.0, $rc->statistics->minValue, "{$type} middle-NaN minValue");
+      $this->assertEquals(100.0, $rc->statistics->maxValue, "{$type} middle-NaN maxValue");
+
+      $rc = $this->WriteReadSingleColumn($field, new DataColumn($field, [NAN, 1.0, 100.0]), $options);
+      $this->assertEquals(1.0, $rc->statistics->minValue, "{$type} leading-NaN minValue");
+      $this->assertEquals(100.0, $rc->statistics->maxValue, "{$type} leading-NaN maxValue");
+
+      $rc = $this->WriteReadSingleColumn($field, new DataColumn($field, [NAN, NAN]), $options);
+      $this->assertNull($rc->statistics->minValue, "{$type} all-NaN minValue");
+      $this->assertNull($rc->statistics->maxValue, "{$type} all-NaN maxValue");
+
+      foreach ([[0.0, -0.0], [-0.0, 0.0]] as $zeros) {
+        $rc = $this->WriteReadSingleColumn($field, new DataColumn($field, $zeros), $options);
+        $this->assertSame(bin2hex(pack($fmt, -0.0)), bin2hex(pack($fmt, $rc->statistics->minValue)), "{$type} signed-zero minValue");
+        $this->assertSame(bin2hex(pack($fmt, 0.0)), bin2hex(pack($fmt, $rc->statistics->maxValue)), "{$type} signed-zero maxValue");
+      }
+    }
   }
 }
 

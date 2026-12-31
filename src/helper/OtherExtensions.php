@@ -40,8 +40,7 @@ class OtherExtensions
    */
   public static function ToUnixDays(DateTimeImmutable $dto): int
   {
-    $diff = $dto->diff(static::$UnixEpoch);
-    return $diff->days;
+    return (int)floor($dto->getTimestamp() / 86400);
   }
 
   /**
@@ -62,23 +61,7 @@ class OtherExtensions
    */
   public static function ToUnixMilliseconds(DateTimeImmutable $dto): int
   {
-    $diff = $dto->diff(static::$UnixEpoch);
-    $days = $diff->format('%a');
-    $seconds = 0;
-    if($days){
-        $seconds += 24 * 60 * 60 * $days;
-    }
-    $hours = $diff->format('%H');
-    if($hours){
-        $seconds += 60 * 60 * $hours;
-    }
-    $minutes = $diff->format('%i');
-    if($minutes){
-        $seconds += 60 * $minutes;
-    }
-    $seconds += $diff->format('%s');
-    $milliseconds = $seconds * 1000;
-    return $milliseconds;
+    return $dto->getTimestamp() * 1000 + intdiv((int)$dto->format('u'), 1000);
   }
 
 

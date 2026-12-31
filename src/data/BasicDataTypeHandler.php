@@ -315,9 +315,12 @@ abstract class BasicDataTypeHandler implements DataTypeHandlerInterface
     $min = null; // default value for type?
     $max = null; // default value for type?
 
-    foreach($values as $i => $current) {
+    foreach($values as $current) {
+      if(is_float($current) && is_nan($current)) {
+        continue;
+      }
 
-      if($i === 0) {
+      if($min === null) {
         $min = $current;
         $max = $current;
       } else {
@@ -331,6 +334,13 @@ abstract class BasicDataTypeHandler implements DataTypeHandlerInterface
           $max = $current;
         }
       }
+    }
+
+    if(is_float($min) && $min == 0.0) {
+      $min = -0.0;
+    }
+    if(is_float($max) && $max == 0.0) {
+      $max = 0.0;
     }
 
     $statistics->minValue = $min;
